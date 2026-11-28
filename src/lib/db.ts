@@ -12,6 +12,14 @@ export type AnyStore = EntityStore | 'meta'
 
 let dbPromise: Promise<IDBDatabase> | null = null
 
+/**
+ * IndexedDB 用结构化克隆，无法克隆 Vue/Pinia 的响应式 Proxy。
+ * 所有写入先转成纯 JSON 数据，避免 DataCloneError（本项目模型均为 JSON 安全类型）。
+ */
+function toPlain<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T
+}
+
 export function openDb(): Promise<IDBDatabase> {
   if (!dbPromise) {
     dbPromise = new Promise((resolve, reject) => {
@@ -51,7 +59,7 @@ export function getOne<T>(store: EntityStore, id: string): Promise<T | undefined
 }
 
 export function putOne<T>(store: EntityStore, value: T): Promise<IDBValidKey> {
-  return request<IDBValidKey>(store, 'readwrite', (s) => s.put(value))
+  return request<IDBValidKey>(store, 'readwrite', (s) => s.put(toPlain(value)))
 }
 
 export function putMany<T>(store: EntityStore, values: T[]): Promise<void> {
@@ -60,7 +68,7 @@ export function putMany<T>(store: EntityStore, values: T[]): Promise<void> {
       new Promise<void>((resolve, reject) => {
         const tx = db.transaction(store, 'readwrite')
         const s = tx.objectStore(store)
-        for (const v of values) s.put(v)
+        for (const v of values) s.put(toPlain(v))
         tx.oncomplete = () => resolve()
         tx.onerror = () => reject(tx.error)
       })
@@ -82,5 +90,5 @@ export function getMeta<T>(key: string): Promise<T | undefined> {
 }
 
 export function setMeta<T>(key: string, value: T): Promise<void> {
-  return request<IDBValidKey>('meta', 'readwrite', (s) => s.put({ key, value })).then(() => undefined)
+  return request<IDBValidKey>('meta', 'readwrite', (s) => s.put(toPlain({ key, value }))).then(() => undefined)
 }
